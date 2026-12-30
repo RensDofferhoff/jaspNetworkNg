@@ -1,0 +1,41 @@
+Package: jaspNetworkNg
+Type: Package
+Title: NEO JASP Network Module (R NG SDK)
+Version: 0.1.0
+Authors@R: person("JASP", "Team", email = "info@jasp-stats.org", role = c("aut", "cre"))
+Description: Complete R Next-Generation port of jaspNetwork (Classical Network
+    Analysis via bootnet/qgraph/huge/IsingSampler/IsingFit/mgm and Bayesian
+    Network Analysis via bgms/easybgm) with automatic content-addressed step
+    caching, D11 token hygiene, and theme-free Vega-Lite v6 plots via
+    jaspGraphsNg.
+License: GPL (>= 2)
+Encoding: UTF-8
+Imports:
+    jaspNg,
+    jaspGraphsNg,
+    bgms (>= 0.2.0.0),
+    bootnet,
+    corpcor,
+    dplyr,
+    easybgm (>= 0.5.1),
+    grDevices,
+    gtools,
+    HDInterval,
+    huge,
+    IsingFit,
+    IsingSampler,
+    mgm,
+    mvtnorm,
+    qgraph,
+    reshape2,
+    stats,
+    stringr,
+    utils
+Suggests:
+    arrow,
+    jsonlite,
+    testthat
+Config/testthat/edition: 3
+Remotes:
+    RensDofferhoff/jaspNg,
+    RensDofferhoff/jaspGraphsNg

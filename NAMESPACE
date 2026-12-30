@@ -1,0 +1,5 @@
+importFrom(jaspNg, "%jasp%")
+
+export(MODULE)
+export(NetworkAnalysis)
+export(BayesianNetworkAnalysis)
