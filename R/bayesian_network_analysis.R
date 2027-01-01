@@ -1,6 +1,7 @@
 # Bayesian Network Analysis (`BayesianNetworkAnalysis`) for NEO JASP R NG SDK.
 # Uses bgms (>= 0.2.0.0) & easybgm (>= 0.5.1) + qgraph on jaspNg/jaspStatsNg/jaspBayesNg/jaspGraphsNg:
-#   - Strict cores = 1L and jaspNg::jasp_with_sandbox_guards()
+#   - In-process cores = jaspNg::jasp_max_threads() with options(bgms.zratio_surface_cores = 1L)
+#     and jaspNg::jasp_with_sandbox_guards(single_core = TRUE) (blocks PSOCK workers)
 #   - Cooperative cancellation via progress_callback -> jasp_check_cancelled()
 #   - Safe ASCII column aliasing via jaspNg CRAN bridge (immune to hyphens & D11 tokens)
 #   - Pure-R HPD intervals, Vehtari split-Rhat diagnostics, and BF recoding via jaspBayesNg
@@ -501,35 +502,39 @@ step_bna_fit_networks <- jaspNg::jasp_step(cache = "auto") %jasp% function(
   fit_one <- function(sub_df, spec, lbl) {
     jaspNg::jasp_check_cancelled()
     df_safe <- jaspNg::jasp_rename_to_safe(.bna_prepare_bgms_df(sub_df, vars, spec$type), amap)
-    fit <- jaspNg::jasp_with_sandbox_guards(
-      tryCatch(
-        easybgm::easybgm(
-          data              = df_safe,
-          type              = spec$type,
-          baseline_category = spec$baseline_category,
-          package           = "bgms",
-          iter              = as.integer(iter),
-          warmup            = as.integer(burnin),
-          chains            = n_chains,
-          cores             = 1L,
-          seed              = eff_seed,
-          save              = TRUE,
-          centrality        = FALSE,
-          progress          = FALSE,
-          verbose           = FALSE,
-          update_method     = eff_update,
-          interaction_prior = inter_prior,
-          threshold_prior   = thresh_prior,
-          edge_prior        = edge_prior_obj,
-          progress_callback = .bna_make_cancel_callback(lbl)
+    fit <- local({
+      old_zratio <- options(bgms.zratio_surface_cores = 1L)
+      on.exit(options(old_zratio), add = TRUE)
+      jaspNg::jasp_with_sandbox_guards(
+        tryCatch(
+          easybgm::easybgm(
+            data              = df_safe,
+            type              = spec$type,
+            baseline_category = spec$baseline_category,
+            package           = "bgms",
+            iter              = as.integer(iter),
+            warmup            = as.integer(burnin),
+            chains            = n_chains,
+            cores             = jaspNg::jasp_max_threads(),
+            seed              = eff_seed,
+            save              = TRUE,
+            centrality        = FALSE,
+            progress          = FALSE,
+            verbose           = FALSE,
+            update_method     = eff_update,
+            interaction_prior = inter_prior,
+            threshold_prior   = thresh_prior,
+            edge_prior        = edge_prior_obj,
+            progress_callback = .bna_make_cancel_callback(lbl)
+          ),
+          error = function(e) {
+            msg <- jaspNg::jasp_decode_aliases(conditionMessage(e), amap, data = stats::setNames(display_vars, vars))
+            jaspNg::jasp_validation_error(sprintf("Bayesian network estimation failed: %s", msg))
+          }
         ),
-        error = function(e) {
-          msg <- jaspNg::jasp_decode_aliases(conditionMessage(e), amap, data = stats::setNames(display_vars, vars))
-          jaspNg::jasp_validation_error(sprintf("Bayesian network estimation failed: %s", msg))
-        }
-      ),
-      single_core = TRUE, null_device = TRUE, quiet = TRUE, suppress_warnings = TRUE
-    )
+        single_core = TRUE, null_device = TRUE, quiet = TRUE, suppress_warnings = TRUE
+      )
+    })
     .bna_extract_fit(
       fit, safe_vars, vars, spec$type, spec$baseline_category,
       edge_prior = edge_prior, sbm_allowed = sbm_allowed,
@@ -545,34 +550,38 @@ step_bna_fit_networks <- jaspNg::jasp_step(cache = "auto") %jasp% function(
       pooled_safe <- jaspNg::jasp_rename_to_safe(.bna_prepare_bgms_df(pooled_df, vars, pooled_spec$type), amap)
       diff_fam_str <- if (identical(tolower(diff_family), "cauchy")) "Cauchy" else "Normal"
 
-      cmp_fit <- jaspNg::jasp_with_sandbox_guards(
-        tryCatch(
-          easybgm::easybgm_compare(
-            data              = pooled_safe,
-            package           = "bgms",
-            group_indicator   = grp_ind,
-            type              = pooled_spec$type,
-            baseline_category = pooled_spec$baseline_category,
-            iter              = as.integer(iter),
-            warmup            = as.integer(burnin),
-            chains            = n_chains,
-            cores             = 1L,
-            seed              = eff_seed,
-            save              = TRUE,
-            progress          = FALSE,
-            verbose           = FALSE,
-            update_method     = if (identical(eff_update, "gibbs")) "nuts" else eff_update,
-            interaction_prior = inter_prior,
-            threshold_prior   = thresh_prior,
-            difference_prior  = edge_prior_obj,
-            difference_family = diff_fam_str,
-            difference_scale  = inter_scale,
-            progress_callback = .bna_make_cancel_callback("Estimating group comparison")
+      cmp_fit <- local({
+        old_zratio <- options(bgms.zratio_surface_cores = 1L)
+        on.exit(options(old_zratio), add = TRUE)
+        jaspNg::jasp_with_sandbox_guards(
+          tryCatch(
+            easybgm::easybgm_compare(
+              data              = pooled_safe,
+              package           = "bgms",
+              group_indicator   = grp_ind,
+              type              = pooled_spec$type,
+              baseline_category = pooled_spec$baseline_category,
+              iter              = as.integer(iter),
+              warmup            = as.integer(burnin),
+              chains            = n_chains,
+              cores             = jaspNg::jasp_max_threads(),
+              seed              = eff_seed,
+              save              = TRUE,
+              progress          = FALSE,
+              verbose           = FALSE,
+              update_method     = if (identical(eff_update, "gibbs")) "nuts" else eff_update,
+              interaction_prior = inter_prior,
+              threshold_prior   = thresh_prior,
+              difference_prior  = edge_prior_obj,
+              difference_family = diff_fam_str,
+              difference_scale  = inter_scale,
+              progress_callback = .bna_make_cancel_callback("Estimating group comparison")
+            ),
+            error = function(e) jaspNg::jasp_validation_error(sprintf("Group comparison failed: %s", conditionMessage(e)))
           ),
-          error = function(e) jaspNg::jasp_validation_error(sprintf("Group comparison failed: %s", conditionMessage(e)))
-        ),
-        single_core = TRUE, null_device = TRUE, quiet = TRUE, suppress_warnings = TRUE
-      )
+          single_core = TRUE, null_device = TRUE, quiet = TRUE, suppress_warnings = TRUE
+        )
+      })
 
       diff_net <- .bna_extract_fit(
         cmp_fit, safe_vars, vars, pooled_spec$type, pooled_spec$baseline_category,
