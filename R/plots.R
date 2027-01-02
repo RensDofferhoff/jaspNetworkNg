@@ -111,7 +111,8 @@
     node_enc$tooltip[[length(node_enc$tooltip) + 1L]] <- jaspGraphsNg::vl_tooltip("var_type:N", title = "Type")
   }
 
-  node_mark_args <- list(filled = TRUE, size = node_area, stroke = "#2B2B2B", strokeWidth = 1.4, clip = TRUE)
+  node_mark_args <- list(filled = TRUE, size = node_area, stroke = "#2B2B2B", strokeWidth = 1.4,
+                         opacity = 1, fillOpacity = 1, strokeOpacity = 1, clip = TRUE)
   if (!use_fill_scale) node_mark_args$fill <- "#F5F7FA"
 
   node_layer <- do.call(jaspGraphsNg::vl_mark_point, c(list(jaspGraphsNg::vl_chart(node_df)), node_mark_args))
@@ -419,21 +420,22 @@
     scale  = jaspGraphsNg::vl_scale(domain = c("Sample", "Bootstrap mean"), range = c("#B2182B", "#222222")),
     legend = jaspGraphsNg::vl_legend(title = "Estimate")
   )
+  x_axis <- jaspGraphsNg::vl_axis(tickCount = 5L)
   y_enc <- jaspGraphsNg::vl_n("edge_label", title = NULL, sort = edge_order)
 
   ci_layer <- jaspGraphsNg::vl_chart(df) |>
     jaspGraphsNg::vl_mark_rule(clip = TRUE, strokeWidth = 2.6, opacity = 0.45, color = "#7F7F7F") |>
-    jaspGraphsNg::vl_encode(x = jaspGraphsNg::vl_q("ci_lower", title = "Edge weight"), x2 = jaspGraphsNg::vl_field("ci_upper"), y = y_enc)
+    jaspGraphsNg::vl_encode(x = jaspGraphsNg::vl_q("ci_lower", title = "Edge weight", axis = x_axis), x2 = jaspGraphsNg::vl_field("ci_upper"), y = y_enc)
 
   line_layer <- jaspGraphsNg::vl_chart(series_df) |>
     jaspGraphsNg::vl_mark_line(clip = TRUE, strokeWidth = 1.5) |>
-    jaspGraphsNg::vl_encode(x = jaspGraphsNg::vl_q("value", title = "Edge weight"), y = y_enc,
+    jaspGraphsNg::vl_encode(x = jaspGraphsNg::vl_q("value", title = "Edge weight", axis = x_axis), y = y_enc,
                             order = jaspGraphsNg::vl_q("edge_idx"), color = col_enc)
 
   pt_layer <- jaspGraphsNg::vl_chart(series_df) |>
     jaspGraphsNg::vl_mark_point(filled = TRUE, size = 45, clip = TRUE) |>
     jaspGraphsNg::vl_encode(
-      x = jaspGraphsNg::vl_q("value", title = "Edge weight"), y = y_enc, color = col_enc,
+      x = jaspGraphsNg::vl_q("value", title = "Edge weight", axis = x_axis), y = y_enc, color = col_enc,
       tooltip = list(
         jaspGraphsNg::vl_tooltip("edge_label:N", title = "Edge"),
         jaspGraphsNg::vl_tooltip("series:N",     title = "Series"),
@@ -514,6 +516,20 @@
 
     diag_df <- df[nzchar(df$diag_label), , drop = FALSE]
     layers <- if (nrow(diag_df) > 0L) {
+      # Explicit static light-filled diagonal rect layer signals Dark-mode compiler
+      # (`layerHasLightFilledNodeShapes`) to preserve crisp #111111 dark text on #FFFFFF tiles.
+      diag_rect_layer <- jaspGraphsNg::vl_chart(diag_df) |>
+        jaspGraphsNg::vl_mark_rect(clip = TRUE, fill = "#FFFFFF", stroke = "#FFFFFF", strokeWidth = 1) |>
+        jaspGraphsNg::vl_encode(
+          x = jaspGraphsNg::vl_n("id1", title = NULL, sort = ord),
+          y = jaspGraphsNg::vl_n("id2", title = NULL, sort = rev(ord)),
+          tooltip = list(
+            jaspGraphsNg::vl_tooltip("id1:N", title = "Node 1"),
+            jaspGraphsNg::vl_tooltip("id2:N", title = "Node 2"),
+            jaspGraphsNg::vl_tooltip("status:N", title = "Result"),
+            jaspGraphsNg::vl_tooltip("detail:N", title = "Info")
+          )
+        )
       txt_layer <- jaspGraphsNg::vl_chart(diag_df) |>
         jaspGraphsNg::vl_mark_text(clip = TRUE, fontSize = 10, color = "#111111", baseline = "middle", align = "center") |>
         jaspGraphsNg::vl_encode(
@@ -521,7 +537,7 @@
           y = jaspGraphsNg::vl_n("id2", title = NULL, sort = rev(ord)),
           text = jaspGraphsNg::vl_text("diag_label")
         )
-      list(rect_layer, txt_layer)
+      list(rect_layer, diag_rect_layer, txt_layer)
     } else {
       list(rect_layer)
     }
